@@ -1,0 +1,43 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
+<title>像素星星收集社</title>
+<style>
+*{box-sizing:border-box}body{margin:0;min-height:100vh;background:radial-gradient(circle at 50% 0,#33366c,#11152f 65%);color:#fff;font-family:system-ui,-apple-system,"Segoe UI",sans-serif;display:flex;justify-content:center;align-items:center;padding:18px}
+.game{width:min(100%,520px)}h1{text-align:center;font-size:clamp(23px,6vw,32px);margin:0 0 5px;letter-spacing:2px}.sub{text-align:center;color:#c4c9ef;font-size:12px;margin-bottom:16px}
+.stats{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin-bottom:10px}.stat{background:#25294f;border:1px solid #60699d;border-radius:10px;padding:9px;text-align:center}.stat span{display:block;font-size:11px;color:#bdc6f0}.stat b{font-size:21px}
+.board{position:relative;border:3px solid #737db4;border-radius:12px;overflow:hidden;background:#10152f;box-shadow:0 12px 35px #080b20aa}canvas{display:block;width:100%;height:auto;image-rendering:pixelated;touch-action:none}
+.overlay{position:absolute;inset:0;background:#10152fe8;display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center;padding:20px}.overlay .emoji{font-size:48px}.overlay h2{font-size:24px;margin:8px}.overlay p{color:#d4d9ff;line-height:1.8;font-size:13px}
+button{border:1px solid #737db4;background:#292e59;color:white;border-radius:10px;padding:12px 16px;font-size:16px;font-weight:700;cursor:pointer;touch-action:manipulation}.primary{background:#7969df;border-color:#9589ff}.controls{display:grid;grid-template-columns:1fr 1fr;gap:12px;margin-top:12px}.controls button{font-size:20px}.hint{text-align:center;color:#bdc6e8;font-size:12px;margin:12px 0}
+</style>
+</head>
+<body>
+<main class="game">
+<h1>🌟 像素星星收集社</h1><div class="sub">STAR CATCHER · 收集星星，躲避陨石</div>
+<div class="stats"><div class="stat"><span>得分 SCORE</span><b id="score">0</b></div><div class="stat"><span>剩余时间 TIME</span><b id="time">60</b></div><div class="stat"><span>生命 LIVES</span><b id="lives">❤️❤️❤️</b></div></div>
+<div class="board"><canvas id="c" width="480" height="600"></canvas><div class="overlay" id="overlay"><div class="emoji">🌠</div><h2>STAR CATCHER</h2><p>移动小伙伴接住星星！<br>躲开红色陨石，坚持 60 秒挑战高分。</p><button class="primary" id="start">▶ 开始游戏</button></div></div>
+<div class="controls"><button id="left">◀ 左移</button><button id="right">右移 ▶</button></div>
+<div class="hint">电脑使用 ← → 或 A / D · 手机按住左右按钮移动</div>
+<div style="text-align:center"><button id="again">重新开始</button></div>
+</main>
+<script>
+(()=>{
+const $=id=>document.getElementById(id),cv=$('c'),g=cv.getContext('2d'),W=480,H=600;
+let p={x:220,y:530,w:40},things=[],score=0,lives=3,time=60,active=false,last=0,spawn=0,raf=0,keys={left:false,right:false},best=0;
+function box(x,y,w,h,col){g.fillStyle=col;g.fillRect(Math.round(x),Math.round(y),w,h)}
+function bg(){box(0,0,W,H,'#10152f');for(let i=0;i<75;i++){let x=(i*83+31)%W,y=(i*137+17)%H;box(x,y,2,2,i%3?'#6877ad':'#d4ddff')}box(0,575,W,25,'#25264b');box(0,575,W,3,'#6773a5')}
+function hero(){let x=p.x,y=p.y;box(x+8,y,24,7,'#f4d5b0');box(x+5,y+7,30,24,'#e7a4ce');box(x+10,y+11,5,5,'#30254e');box(x+25,y+11,5,5,'#30254e');box(x+15,y+22,10,3,'#a14c83');box(x+8,y+31,9,9,'#a5b9fa');box(x+25,y+31,9,9,'#a5b9fa');box(x+1,y+12,5,12,'#f4d5b0');box(x+35,y+12,5,12,'#f4d5b0')}
+function item(o){if(o.type==='star'){box(o.x+7,o.y,8,8,'#ffe77d');box(o.x+3,o.y+5,16,8,'#ffe77d');box(o.x+6,o.y+12,10,7,'#ffe77d');box(o.x+9,o.y+5,4,5,'#fff6c3')}else{box(o.x+3,o.y,12,4,'#e77d70');box(o.x,o.y+4,18,12,'#c34c5d');box(o.x+4,o.y+16,10,4,'#743c64');box(o.x+5,o.y+5,4,4,'#ffb17e')}}
+function hud(){$('score').textContent=score;$('time').textContent=Math.ceil(time);$('lives').textContent='❤️'.repeat(lives)+'♡'.repeat(3-lives)}
+function end(msg){active=false;cancelAnimationFrame(raf);$('overlay').style.display='flex';$('overlay').innerHTML=`<div class="emoji">✨</div><h2>${msg}</h2><p>最终得分：${score}<br>最高纪录：${best}</p><button class="primary" id="retry">再玩一次</button>`;$('retry').onclick=start}
+function loop(now){if(!active)return;let dt=Math.min((now-last)/1000,.04);last=now;time-=dt;if(keys.left)p.x-=270*dt;if(keys.right)p.x+=270*dt;p.x=Math.max(0,Math.min(W-p.w,p.x));spawn-=dt;if(spawn<=0){things.push({x:Math.random()*(W-25),y:-20,v:150+Math.random()*120,type:Math.random()<.76?'star':'rock'});spawn=Math.max(.24,.65-score*.002)+Math.random()*.25}
+things=things.filter(o=>{o.y+=o.v*dt;if(o.y+20>=p.y&&o.y<=p.y+40&&o.x+20>=p.x&&o.x<=p.x+40){if(o.type==='star'){score+=10;best=Math.max(best,score)}else{lives--;if(lives<=0){hud();end('GAME OVER');return false}}return false}return o.y<H+20});hud();if(time<=0){time=0;hud();end('TIME UP');return}bg();things.forEach(item);hero();raf=requestAnimationFrame(loop)}
+function start(){cancelAnimationFrame(raf);score=0;lives=3;time=60;things=[];spawn=.3;p.x=220;keys.left=keys.right=false;active=true;$('overlay').style.display='none';hud();last=performance.now();raf=requestAnimationFrame(loop)}
+function bind(id,k){let b=$(id);b.addEventListener('pointerdown',e=>{e.preventDefault();keys[k]=true});['pointerup','pointercancel','pointerleave'].forEach(ev=>b.addEventListener(ev,()=>keys[k]=false))}
+bind('left','left');bind('right','right');window.addEventListener('keydown',e=>{if(['ArrowLeft','a','A'].includes(e.key)){keys.left=true;e.preventDefault()}if(['ArrowRight','d','D'].includes(e.key)){keys.right=true;e.preventDefault()}});window.addEventListener('keyup',e=>{if(['ArrowLeft','a','A'].includes(e.key))keys.left=false;if(['ArrowRight','d','D'].includes(e.key))keys.right=false});
+$('start').onclick=start;$('again').onclick=start;bg();hero();hud();
+})();
+</script>
+</body></html>
